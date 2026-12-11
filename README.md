@@ -23,7 +23,7 @@
 
 ```
 GitHub Actions (a cada 30 min no pregão, dias úteis)
-   ├── src/coletar.py   → preços (Yahoo Finance) + CDI (Banco Central) + cotações recentes
+   ├── src/coletar.py   → ações (Yahoo Finance) + CDI e dólar (Banco Central) + cotações recentes
    ├── src/analise.py   → métricas de risco e retorno → docs/data.json
    └── deploy no GitHub Pages
 No fechamento (19h30), o histórico é salvo no repositório.
@@ -73,7 +73,9 @@ cd docs && python -m http.server 8000   # abra http://localhost:8000
 
 Projeto educacional de análise de dados. **Não é recomendação de investimento.** Rentabilidade passada não garante rentabilidade futura. Cotações de ações com atraso de ~15 minutos.
 
-**Fontes:** Yahoo Finance · Banco Central do Brasil (SGS, série 12 — CDI) · AwesomeAPI
+**Fontes:** Yahoo Finance · Banco Central do Brasil (SGS 12 — CDI; SGS 1 — dólar comercial) · AwesomeAPI
+
+> Detalhe de qualidade de dados: o histórico diário de câmbio do Yahoo (`BRL=X`) vem com um dia de defasagem em relação ao pregão da B3, o que fazia a correlação dólar × Ibovespa sair perto de zero. Com a série oficial do Banco Central, alinhada ao calendário brasileiro, ela fica em torno de −0,6.
 
 ---
 
