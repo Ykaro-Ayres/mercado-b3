@@ -1,0 +1,50 @@
+{
+  "IBOV": {
+    "nome": "Ibovespa",
+    "setor": "Índice"
+  },
+  "USD": {
+    "nome": "Dólar (USD/BRL)",
+    "setor": "Câmbio"
+  },
+  "PETR4": {
+    "nome": "Petrobras",
+    "setor": "Petróleo"
+  },
+  "VALE3": {
+    "nome": "Vale",
+    "setor": "Mineração"
+  },
+  "ITUB4": {
+    "nome": "Itaú Unibanco",
+    "setor": "Bancos"
+  },
+  "BBDC4": {
+    "nome": "Bradesco",
+    "setor": "Bancos"
+  },
+  "BBAS3": {
+    "nome": "Banco do Brasil",
+    "setor": "Bancos"
+  },
+  "B3SA3": {
+    "nome": "B3",
+    "setor": "Serviços financeiros"
+  },
+  "WEGE3": {
+    "nome": "WEG",
+    "setor": "Bens de capital"
+  },
+  "ABEV3": {
+    "nome": "Ambev",
+    "setor": "Bebidas"
+  },
+  "PRIO3": {
+    "nome": "PRIO",
+    "setor": "Petróleo"
+  },
+  "MGLU3": {
+    "nome": "Magazine Luiza",
+    "setor": "Varejo"
+  }
+}
