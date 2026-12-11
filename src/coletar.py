@@ -68,14 +68,36 @@ def baixar_precos() -> pd.DataFrame:
     df.index = pd.to_datetime(df.index).tz_localize(None).normalize()
     df = df[df["IBOV"].notna()].sort_index()
 
-    usd = sgs(1, df.index.min())
+    try:
+        usd = sgs(1, df.index.min())
+        df["USD"] = usd.reindex(df.index)
+    except Exception as e:  # noqa: BLE001
+        # plano B: Yahoo, corrigindo a defasagem de 1 dia do rótulo
+        aviso(f"Dólar do BC indisponível ({e!r}); usando Yahoo com ajuste de 1 dia")
+        fx = yahoo_usd(df.index.min())
+        df["USD"] = fx.shift(-1).reindex(df.index)
     # dia corrente: o BC só publica no fim do dia -> usa a cotação mais recente do Yahoo
-    df["USD"] = usd.reindex(df.index)
     if pd.isna(df["USD"].iloc[-1]):
-        ult = yf.download("BRL=X", period="5d", progress=False)["Close"].squeeze().dropna()
-        if len(ult):
-            df.loc[df.index[-1], "USD"] = float(ult.iloc[-1])
+        try:
+            ult = yahoo_usd(df.index[-1] - pd.Timedelta(days=7)).dropna()
+            if len(ult):
+                df.loc[df.index[-1], "USD"] = float(ult.iloc[-1])
+        except Exception as e:  # noqa: BLE001
+            aviso(f"Cotação recente do dólar indisponível: {e!r}")
     return df.ffill()
+
+
+def yahoo_usd(inicio) -> pd.Series:
+    fx = yf.download("BRL=X", start=pd.Timestamp(inicio).strftime("%Y-%m-%d"), progress=False, auto_adjust=True)["Close"]
+    if isinstance(fx, pd.DataFrame):
+        fx = fx.iloc[:, 0]
+    fx.index = pd.to_datetime(fx.index).tz_localize(None).normalize()
+    return fx
+
+
+def aviso(msg: str, nivel: str = "warning"):
+    """Mensagem visível nas anotações do GitHub Actions."""
+    print(f"::{nivel}::{msg}", flush=True)
 
 
 def baixar_cdi(inicio: pd.Timestamp) -> pd.Series:
@@ -122,4 +144,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import traceback
+    try:
+        main()
+    except Exception:
+        aviso(traceback.format_exc().replace("\n", "%0A"), "error")
+        raise
