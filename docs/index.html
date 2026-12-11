@@ -258,7 +258,7 @@ function renderTape() {
   t.style.setProperty('--dur', Math.max(30, items.length * 5) + 's');
   const qd = Q ? new Date(Q.atualizado_em) : null;
   document.getElementById('updated').innerHTML =
-    `Moedas ao vivo (atualiza a cada minuto)${qd ? ` · Ações atualizadas em ${qd.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}` +
+    `${FX ? 'Moedas ao vivo (atualiza a cada minuto)' : 'Cotações'}${qd ? ` · Ações atualizadas em ${qd.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}` +
     (D ? ` · Histórico até ${dataBR(D.ultimo_pregao)}` : '');
 }
 
@@ -351,19 +351,23 @@ function render() {
 
   // risco x retorno
   const pts = ['IBOV', 'USD', ...D.acoes];
+  const xsR = pts.map(c => a[c].volatilidade), ysR = pts.map(c => a[c].retorno_anual).concat([m.cdi_anual]);
+  const pad = (lo, hi, f) => [lo - (hi - lo) * f, hi + (hi - lo) * f];
+  const rgX = pad(Math.min(...xsR), Math.max(...xsR), 0.08), rgY = pad(Math.min(...ysR), Math.max(...ysR), 0.12);
   const col = c => c === S.acao ? css('--c-acao') : c === 'IBOV' ? css('--c-ibov') : c === 'USD' ? css('--c-usd') : css('--axis');
   Plotly.react('chRisco', [{
-    type: 'scatter', mode: 'markers+text', x: pts.map(c => a[c].volatilidade), y: pts.map(c => a[c].retorno_anual),
-    text: pts.map(label), textposition: 'top center', textfont: { size: 11, color: css('--ink-2') },
+    type: 'scatter', mode: 'markers', x: pts.map(c => a[c].volatilidade), y: pts.map(c => a[c].retorno_anual),
+    text: pts.map(label),
     marker: { size: pts.map(c => c === S.acao ? 16 : 11), color: pts.map(col), line: { color: css('--surface'), width: 2 } },
     customdata: pts.map(c => [nome(c), a[c].sharpe, a[c].max_drawdown]),
     hovertemplate: '<b>%{text}</b> · %{customdata[0]}<br>Retorno: %{y:.1f}% ao ano<br>Volatilidade: %{x:.1f}% ao ano<br>Sharpe: %{customdata[1]:.2f}<br>Queda máx.: %{customdata[2]:.1f}%<extra></extra>',
   }], L({
     margin: { l: 56, r: 16, t: 14, b: 48 },
-    xaxis: { title: { text: 'Volatilidade (% ao ano) →  mais risco', font: { size: 12 } }, ticksuffix: '%', showgrid: true },
-    yaxis: { title: { text: 'Retorno (% ao ano)', font: { size: 12 } }, ticksuffix: '%' },
     shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: m.cdi_anual, y1: m.cdi_anual, line: { color: css('--c-cdi'), width: 1.5, dash: 'dash' } }],
-    annotations: [{ xref: 'paper', x: 1, y: m.cdi_anual, xanchor: 'right', yanchor: 'bottom', showarrow: false, text: `CDI ${pct(m.cdi_anual, 1, false)} a.a.`, font: { size: 11, color: css('--ink-2') } }],
+    xaxis: { title: { text: 'Volatilidade (% ao ano) →  mais risco', font: { size: 12 } }, ticksuffix: '%', showgrid: true, range: rgX },
+    yaxis: { title: { text: 'Retorno (% ao ano)', font: { size: 12 } }, ticksuffix: '%', range: rgY },
+    annotations: [{ xref: 'paper', x: 1, y: m.cdi_anual, xanchor: 'right', yanchor: 'bottom', showarrow: false, text: `CDI ${pct(m.cdi_anual, 1, false)} a.a.`, font: { size: 11, color: css('--ink-2') } },
+      ...rotulos(pts.map(c => a[c].volatilidade), pts.map(c => a[c].retorno_anual), pts.map(label), rgX, rgY, 'chRisco', { l: 56, r: 16, t: 14, b: 48 }, pts.map(c => c === S.acao))],
   }), CFG);
   const el = document.getElementById('chRisco');
   if (!el._bound) { el._bound = true; el.on('plotly_click', e => { const c = e.points[0].text; const k = c === 'Ibovespa' || c === 'Dólar' ? null : c; if (k && D.acoes.includes(k)) setAcao(k); }); }
@@ -403,6 +407,35 @@ function render() {
   }], L({ margin: { l: 44, r: 8, t: 30, b: 10 }, yaxis: { type: 'category' }, xaxis: { side: 'top', ticks: '' } }), CFG);
 }
 
+// rótulos do gráfico de dispersão: começam acima do ponto e se afastam uns dos outros (repulsão simples)
+function rotulos(xs, ys, txt, rgX, rgY, id, mg, bold) {
+  const el = document.getElementById(id), W = el.clientWidth - mg.l - mg.r, H = el.clientHeight - mg.t - mg.b;
+  const px = x => (x - rgX[0]) / (rgX[1] - rgX[0]) * W, py = y => H - (y - rgY[0]) / (rgY[1] - rgY[0]) * H;
+  const P = xs.map((x, i) => ({ x: px(x), y: py(ys[i]), w: txt[i].length * 6.6 + 6, h: 14 }));
+  const L = P.map(p => ({ x: p.x, y: p.y - 15 }));
+  const ov = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
+  for (let it = 0; it < 300; it++) {
+    let moved = false;
+    for (let i = 0; i < L.length; i++) {
+      const li = Object.assign({ w: P[i].w, h: P[i].h }, L[i]);
+      for (let j = 0; j < L.length; j++) {
+        if (i === j) continue;
+        const lj = Object.assign({ w: P[j].w, h: P[j].h }, L[j]);
+        if (ov(li, lj)) { const dy = L[i].y - L[j].y || (i < j ? -1 : 1), dx = L[i].x - L[j].x || 0.1; L[i].y += Math.sign(dy) * 1.2; L[i].x += Math.sign(dx) * 0.6; moved = true; }
+        const pt = { x: P[j].x, y: P[j].y, w: 10, h: 10 };
+        if (ov(li, pt)) { L[i].y += (L[i].y < P[j].y ? -1.2 : 1.2); moved = true; }
+      }
+      L[i].x = Math.min(Math.max(L[i].x, P[i].w / 2), W - P[i].w / 2); L[i].y = Math.min(Math.max(L[i].y, 8), H - 8);
+    }
+    if (!moved) break;
+  }
+  return L.map((l, i) => {
+    const ax = l.x - P[i].x, ay = l.y - P[i].y, far = Math.hypot(ax, ay) > 22;
+    return { x: xs[i], y: ys[i], ax, ay, axref: 'pixel', ayref: 'pixel', text: bold[i] ? `<b>${txt[i]}</b>` : txt[i], showarrow: true,
+      arrowwidth: 1, arrowhead: 0, arrowcolor: far ? css('--axis') : 'rgba(0,0,0,0)', standoff: 6,
+      font: { size: 11, color: bold[i] ? css('--ink') : css('--ink-2') } };
+  });
+}
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
 function corr(x, y) {
   let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
