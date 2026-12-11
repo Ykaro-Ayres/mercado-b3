@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mercado B3 · Risco × Retorno</title>
+<meta name="description" content="Dashboard de risco e retorno das principais ações da B3, Ibovespa, dólar e CDI, com cotações atualizadas automaticamente.">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f6f7f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --c-ibov: #257de0; --c-acao: #f47230; --c-usd: #00b894; --c-cdi: #8a8a8a;
+    --up: #006c10; --down: #c62f30; --accent: #1757ac; --chip: #eef3fb;
+    --div-neg: #dc3c3d; --div-mid: #efefef; --div-pos: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --c-ibov: #338ced; --c-acao: #e76624; --c-usd: #00a888; --c-cdi: #8a8a8a;
+      --up: #53c556; --down: #eb6263; --accent: #84b9f3; --chip: #1f2a3a;
+      --div-neg: #eb6263; --div-mid: #383838; --div-pos: #338ced;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --c-ibov: #338ced; --c-acao: #e76624; --c-usd: #00a888; --c-cdi: #8a8a8a;
+    --up: #53c556; --down: #eb6263; --accent: #84b9f3; --chip: #1f2a3a;
+    --div-neg: #eb6263; --div-mid: #383838; --div-pos: #338ced;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- faixa de cotações ---------- */
+  .tape { position: sticky; top: 0; z-index: 10; background: #101214; color: #efefef; border-bottom: 1px solid #262a2e; display: flex; align-items: stretch; height: 44px; font-size: 14px; }
+  .tape-label { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #181b1f; border-right: 1px solid #262a2e; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #9c9c9c; }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: #53c556; box-shadow: 0 0 0 0 rgba(83,197,86,.6); animation: pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(83,197,86,0); } 100% { box-shadow: 0 0 0 0 rgba(83,197,86,0); } }
+  .tape-viewport { flex: 1; overflow: hidden; position: relative; mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+  .tape-track { display: flex; width: max-content; height: 100%; animation: scroll var(--dur, 60s) linear infinite; }
+  .tape:hover .tape-track { animation-play-state: paused; }
+  @keyframes scroll { to { transform: translateX(-50%); } }
+  .tick { display: flex; align-items: center; gap: 8px; padding: 0 22px; white-space: nowrap; border-right: 1px solid #23272b; font-variant-numeric: tabular-nums; }
+  .tick b { font-weight: 700; letter-spacing: .02em; }
+  .tick .px { color: #d6d6d6; }
+  .tick .up { color: #53c556; } .tick .down { color: #eb6263; } .tick .flat { color: #9c9c9c; }
+  .tick .kind { font-size: 10px; color: #7a7a7a; text-transform: uppercase; letter-spacing: .06em; }
+  @media (prefers-reduced-motion: reduce) { .tape-track { animation: none; } .tape-viewport { overflow-x: auto; } }
+
+  header.hero { padding: 40px 0 8px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 32px; align-items: flex-end; }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+  h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.12; margin: 10px 0 10px; letter-spacing: -0.02em; }
+  .lede { color: var(--ink-2); max-width: 640px; margin: 0; font-size: 16px; }
+  .updated { font-size: 13px; color: var(--ink-2); margin-top: 10px; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+  .seg button { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: none; color: var(--ink-2); padding: 7px 14px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  select, .toggle { font: inherit; font-size: 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; cursor: pointer; }
+  label.ctl { font-size: 12px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 24px 0 28px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .tile .label { font-size: 13px; color: var(--ink-2); }
+  .tile .value { font-size: 28px; font-weight: 650; margin-top: 2px; letter-spacing: -0.01em; }
+  .tile .sub { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .pos { color: var(--up); } .neg { color: var(--down); }
+
+  .story { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--c-ibov); border-radius: 14px; padding: 18px 22px; margin-bottom: 28px; }
+  .story h2 { font-size: 15px; margin: 0 0 8px; }
+  .story ul { margin: 0; padding-left: 18px; }
+  .story li { margin: 4px 0; }
+
+  section { margin: 0 0 40px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 18px 12px; min-width: 0; }
+  .card h3 { font-size: 16px; margin: 0 0 2px; }
+  .card .note { font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
+  .card-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .chart { width: 100%; height: 360px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-2); margin: 4px 0 2px; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .legend i.dash { background: repeating-linear-gradient(90deg, var(--c-cdi) 0 4px, transparent 4px 7px) !important; }
+  .help { font-size: 13px; color: var(--ink-2); background: var(--page); border-radius: 10px; padding: 10px 12px; margin: 8px 0 6px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-size: 12px; color: var(--ink-2); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--surface); }
+  th[aria-sort]::after { content: " ↕"; opacity: .35; }
+  th[aria-sort="descending"]::after { content: " ↓"; opacity: 1; }
+  th[aria-sort="ascending"]::after { content: " ↑"; opacity: 1; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--chip); }
+  tbody tr.sel { background: var(--chip); box-shadow: inset 3px 0 0 var(--c-acao); }
+  td .nm { color: var(--ink-2); font-size: 12px; margin-left: 6px; }
+  .bar { display: inline-block; height: 6px; border-radius: 3px; vertical-align: middle; margin-left: 8px; }
+  .tbl-wrap { overflow-x: auto; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; margin-left: 6px; }
+  .badge.ok { background: rgba(10,172,35,.14); color: var(--up); }
+  .badge.no { background: rgba(220,60,61,.12); color: var(--down); }
+
+  .glossary { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .glossary div { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; font-size: 14px; color: var(--ink-2); }
+  .glossary b { color: var(--ink); display: block; margin-bottom: 4px; font-size: 15px; }
+  h2.sec { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  p.sec { color: var(--ink-2); margin: 0 0 16px; }
+  footer { border-top: 1px solid var(--border); padding: 22px 0 44px; color: var(--ink-2); font-size: 13px; }
+  footer a, .hero a { color: var(--accent); }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } header.hero { align-items: flex-start; } }
+</style>
+</head>
+<body>
+<div class="tape" aria-label="Faixa de cotações">
+  <div class="tape-label"><span class="live" aria-hidden="true"></span>Cotações</div>
+  <div class="tape-viewport"><div class="tape-track" id="tape"></div></div>
+</div>
+
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">Projeto de análise de dados · Mercado financeiro</div>
+      <h1>Bolsa brasileira: quanto rendeu e quanto arriscou?</h1>
+      <p class="lede">Ibovespa, dólar, CDI e 10 das ações mais negociadas da B3 comparados lado a lado. Escolha o período e uma ação para ver em detalhes.</p>
+      <div class="updated" id="updated"></div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Período" id="periodo">
+        <button type="button" data-p="1A" aria-pressed="false">1 ano</button>
+        <button type="button" data-p="3A" aria-pressed="false">3 anos</button>
+        <button type="button" data-p="5A" aria-pressed="true">5 anos</button>
+      </div>
+      <label class="ctl">Ação em destaque<select id="acao" aria-label="Ação em destaque"></select></label>
+      <button class="toggle" id="themeBtn" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
+    </div>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+  <div class="story"><h2>Resumo do período</h2><ul id="story"></ul></div>
+
+  <section>
+    <div class="card">
+      <div class="card-head">
+        <div><h3>Quanto R$ 1.000 teriam virado</h3><p class="note">Valor de um investimento feito no início do período, com dividendos reinvestidos</p></div>
+        <div class="legend" id="legPerf"></div>
+      </div>
+      <div id="chPerf" class="chart" role="img" aria-label="Evolução de R$ 1.000 investidos"></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h3>Risco × retorno</h3>
+      <p class="note">Cada ponto é um ativo. Quanto mais <b>para cima</b>, mais rendeu; quanto mais <b>para a direita</b>, mais oscilou.</p>
+      <div id="chRisco" class="chart" role="img" aria-label="Dispersão de risco e retorno"></div>
+      <div class="help">O ideal fica no canto <b>superior esquerdo</b>: rende mais com menos sobe-e-desce. Abaixo da linha tracejada, o ativo rendeu menos que o CDI.</div>
+    </div>
+    <div class="card">
+      <h3>Maior queda a partir do topo</h3>
+      <p class="note" id="ddNote">Quanto o ativo chegou a cair desde o pico anterior (drawdown)</p>
+      <div id="chDD" class="chart" role="img" aria-label="Drawdown"></div>
+      <div class="help">Mostra o tamanho do “susto” que o investidor teria passado. Um drawdown de −50% exige alta de +100% para recuperar.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h3>Ranking das ações</h3>
+      <p class="note">Clique no título de uma coluna para ordenar e numa linha para destacar a ação nos gráficos</p>
+      <div class="tbl-wrap"><table id="tbl"></table></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h3>Quem anda junto</h3>
+      <p class="note">Correlação dos retornos diários no período (−1 a +1)</p>
+      <div id="chCorr" class="chart" style="height:420px" role="img" aria-label="Matriz de correlação"></div>
+      <div class="help">Perto de +1 (azul): sobem e caem juntos. Perto de −1 (vermelho): movem-se em sentidos opostos — o dólar costuma subir quando a bolsa cai, o que ajuda a diversificar.</div>
+    </div>
+    <div class="card">
+      <h3>Ibovespa mês a mês</h3>
+      <p class="note">Variação mensal do índice (%)</p>
+      <div id="chMes" class="chart" style="height:420px" role="img" aria-label="Retornos mensais do Ibovespa"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec">Entenda as métricas</h2>
+    <p class="sec">Sem economês.</p>
+    <div class="glossary">
+      <div><b>Retorno anualizado</b>Quanto o ativo rendeu, em média, por ano no período. Permite comparar períodos de tamanhos diferentes.</div>
+      <div><b>Volatilidade</b>O tamanho do sobe-e-desce dos preços, em % ao ano. Quanto maior, mais imprevisível.</div>
+      <div><b>Índice de Sharpe</b>Quanto o ativo rendeu acima do CDI para cada unidade de risco. Acima de 0: compensou o risco frente à renda fixa.</div>
+      <div><b>Drawdown máximo</b>A maior queda entre um pico e o fundo seguinte. Mede o pior momento de quem comprou no topo.</div>
+      <div><b>Beta</b>Sensibilidade ao Ibovespa. Beta 1,2: se a bolsa cai 10%, a ação tende a cair 12%.</div>
+      <div><b>CDI</b>Taxa de referência da renda fixa. Serve de régua: um investimento de risco precisa render mais que ela.</div>
+    </div>
+  </section>
+
+  <footer>
+    <b>Não é recomendação de investimento.</b> Rentabilidade passada não garante rentabilidade futura.<br>
+    Dados: Yahoo Finance (preços ajustados por proventos, com atraso de ~15 min), Banco Central do Brasil (CDI, série SGS 12) e AwesomeAPI (moedas). Atualização automática via GitHub Actions.<br>
+    Feito por <b>Ykaro Souza</b> · <a href="https://github.com/Ykaro-Ayres/mercado-b3" target="_blank" rel="noopener">Código no GitHub</a> · <a href="https://ykaro-ayres.github.io/Portifolio/" target="_blank" rel="noopener">Portfólio</a>
+  </footer>
+</div>
+
+<script>
+const S = { periodo: '5A', acao: 'PETR4', sort: { key: 'sharpe', dir: -1 } };
+let D = null, Q = null, FX = null;
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const nf = (v, d = 2) => v == null ? '–' : v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 1, sign = true) => v == null ? '–' : (sign && v > 0 ? '+' : '') + nf(v, d) + '%';
+const brl = v => 'R$ ' + nf(v, 2);
+const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+const nome = c => c === 'CDI' ? 'CDI' : (D.ativos[c] ? D.ativos[c].nome : c);
+const label = c => c === 'IBOV' ? 'Ibovespa' : c === 'USD' ? 'Dólar' : c;
+const dataBR = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
+
+// ---------- faixa de cotações ----------
+const MOEDAS = [['USD-BRL', 'Dólar'], ['EUR-BRL', 'Euro'], ['GBP-BRL', 'Libra'], ['ARS-BRL', 'Peso arg.'], ['BTC-BRL', 'Bitcoin'], ['ETH-BRL', 'Ethereum']];
+
+async function loadFX() {
+  try {
+    const r = await fetch('https://economia.awesomeapi.com.br/json/last/' + MOEDAS.map(m => m[0]).join(','), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    FX = MOEDAS.map(([k, n]) => { const o = j[k.replace('-', '')]; return o && { code: o.code, nome: n, preco: +o.bid, variacao: +o.pctChange }; }).filter(Boolean);
+  } catch (e) { console.warn('Moedas indisponíveis', e); }
+  renderTape();
+}
+async function loadQuotes() {
+  try { Q = await (await fetch('cotacoes.json?t=' + Date.now(), { cache: 'no-store' })).json(); } catch (e) { console.warn(e); }
+  renderTape();
+}
+function tickHTML(code, kind, preco, v, dec = 2) {
+  const c = v > 0 ? 'up' : v < 0 ? 'down' : 'flat', arrow = v > 0 ? '▲' : v < 0 ? '▼' : '■';
+  return `<div class="tick"><b>${code}</b><span class="kind">${kind}</span><span class="px">${preco}</span><span class="${c}">${arrow} ${pct(v, 2)}</span></div>`;
+}
+function renderTape() {
+  const items = [];
+  (FX || []).forEach(m => items.push(tickHTML(m.code, m.nome, m.preco >= 1000 ? 'R$ ' + nf(m.preco, 0) : m.preco < 1 ? 'R$ ' + nf(m.preco, 4) : brl(m.preco), m.variacao)));
+  if (Q) Q.ativos.forEach(a => {
+    if (a.codigo === 'USD' && FX) return;
+    const preco = a.codigo === 'IBOV' ? nf(a.preco, 0) + ' pts' : brl(a.preco);
+    items.push(tickHTML(a.codigo === 'IBOV' ? 'IBOV' : a.codigo, a.codigo === 'IBOV' ? 'Índice' : a.nome, preco, a.variacao));
+  });
+  if (!items.length) return;
+  const t = document.getElementById('tape');
+  t.innerHTML = items.join('') + items.join('');   // duplicado para o loop contínuo
+  t.style.setProperty('--dur', Math.max(30, items.length * 5) + 's');
+  const qd = Q ? new Date(Q.atualizado_em) : null;
+  document.getElementById('updated').innerHTML =
+    `Moedas ao vivo (atualiza a cada minuto)${qd ? ` · Ações atualizadas em ${qd.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}` +
+    (D ? ` · Histórico até ${dataBR(D.ultimo_pregao)}` : '');
+}
+
+// ---------- dados do período ----------
+function janela() {
+  const anos = { '1A': 1, '3A': 3, '5A': 5 }[S.periodo];
+  const fim = new Date(D.datas[D.datas.length - 1]);
+  const ini = new Date(fim); ini.setFullYear(ini.getFullYear() - anos);
+  const iso = ini.toISOString().slice(0, 10);
+  const i0 = D.datas.findIndex(d => d >= iso);
+  return i0 < 0 ? 0 : i0;
+}
+function serie(c, i0) {
+  const arr = c === 'CDI' ? D.cdi_indice : D.precos[c];
+  let b = null; const out = [];
+  for (let i = i0; i < arr.length; i++) { const v = arr[i]; if (v == null) { out.push(null); continue; } if (b == null) b = v; out.push(1000 * v / b); }
+  return out;
+}
+const M = () => D.metricas[S.periodo];
+
+// ---------- layout base ----------
+function L(extra = {}) {
+  const base = {
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', separators: ',.',
+    font: { family: 'system-ui, -apple-system, Segoe UI, sans-serif', size: 12, color: css('--ink-2') },
+    margin: { l: 56, r: 16, t: 10, b: 36 }, showlegend: false,
+    hoverlabel: { bgcolor: css('--surface'), bordercolor: css('--axis'), font: { color: css('--ink'), size: 13 } },
+    xaxis: { gridcolor: css('--grid'), linecolor: css('--axis'), zeroline: false, showgrid: false, fixedrange: true },
+    yaxis: { gridcolor: css('--grid'), linecolor: css('--axis'), zeroline: false, fixedrange: true },
+  };
+  for (const k in extra) base[k] = (typeof extra[k] === 'object' && !Array.isArray(extra[k]) && base[k]) ? Object.assign({}, base[k], extra[k]) : extra[k];
+  return base;
+}
+const CFG = { displayModeBar: false, responsive: true };
+
+// ---------- render ----------
+function render() {
+  const m = M(), a = m.ativos, i0 = janela();
+
+  // tiles
+  const acoes = D.acoes.slice().sort((x, y) => a[y].retorno - a[x].retorno);
+  const melhor = acoes[0], pior = acoes[acoes.length - 1];
+  const tile = (l, v, sub, c) => `<div class="tile"><div class="label">${l}</div><div class="value ${c}">${v}</div><div class="sub">${sub}</div></div>`;
+  document.getElementById('tiles').innerHTML = [
+    tile('Ibovespa', pct(a.IBOV.retorno), `${pct(a.IBOV.retorno_anual)} ao ano`, cls(a.IBOV.retorno)),
+    tile('Dólar', pct(a.USD.retorno), `${pct(a.USD.retorno_anual)} ao ano`, cls(a.USD.retorno)),
+    tile('CDI (renda fixa)', pct(m.cdi_total), `${pct(m.cdi_anual)} ao ano`, cls(m.cdi_total)),
+    tile('Melhor ação', melhor, `${pct(a[melhor].retorno)} · ${nome(melhor)}`, 'pos'),
+    tile('Pior ação', pior, `${pct(a[pior].retorno)} · ${nome(pior)}`, 'neg'),
+  ].join('');
+
+  // resumo automático
+  const acimaCDI = D.acoes.filter(c => a[c].retorno > m.cdi_total);
+  const ibovVsCdi = a.IBOV.retorno - m.cdi_total;
+  const menosVol = D.acoes.slice().sort((x, y) => a[x].volatilidade - a[y].volatilidade)[0];
+  const melhorSharpe = D.acoes.slice().sort((x, y) => a[y].sharpe - a[x].sharpe)[0];
+  const anosTxt = { '1A': 'no último ano', '3A': 'nos últimos 3 anos', '5A': 'nos últimos 5 anos' }[S.periodo];
+  document.getElementById('story').innerHTML = [
+    `O Ibovespa ${a.IBOV.retorno >= 0 ? 'subiu' : 'caiu'} <b>${pct(a.IBOV.retorno)}</b> ${anosTxt}, ${ibovVsCdi >= 0 ? `<b>${nf(ibovVsCdi, 1)} p.p. acima</b>` : `<b>${nf(-ibovVsCdi, 1)} p.p. abaixo</b>`} do CDI (${pct(m.cdi_total)}).`,
+    `<b>${acimaCDI.length} de ${D.acoes.length}</b> ações renderam mais que a renda fixa${acimaCDI.length ? ': ' + acimaCDI.join(', ') : ''}.`,
+    `Melhor relação risco × retorno (Sharpe): <b>${melhorSharpe}</b> (${nome(melhorSharpe)}). Menor oscilação: <b>${menosVol}</b> (${pct(a[menosVol].volatilidade, 1, false)} ao ano).`,
+    `A pior queda do Ibovespa a partir de um topo foi de <b>${pct(a.IBOV.max_drawdown)}</b>; a de ${S.acao} chegou a <b>${pct(a[S.acao].max_drawdown)}</b>.`,
+  ].map(s => `<li>${s}</li>`).join('');
+
+  // desempenho R$ 1.000
+  const x = D.datas.slice(i0);
+  const lines = [
+    { c: 'CDI', color: css('--c-cdi'), dash: 'dash' },
+    { c: 'USD', color: css('--c-usd') },
+    { c: 'IBOV', color: css('--c-ibov') },
+    { c: S.acao, color: css('--c-acao'), w: 2.5 },
+  ].filter(l => l.c !== 'CDI' || D.cdi_indice);
+  const traces = lines.map(l => {
+    const y = serie(l.c, i0);
+    return { type: 'scatter', mode: 'lines', x, y, name: label(l.c), line: { color: l.color, width: l.w || 2, dash: l.dash || 'solid' },
+      hovertemplate: `${label(l.c)}: <b>R$ %{y:,.0f}</b><extra></extra>` };
+  });
+  const ends = lines.map((l, k) => { const y = traces[k].y; return { c: l.c, v: y[y.length - 1], color: l.color }; }).sort((p, q) => q.v - p.v);
+  // rótulos no fim das linhas, afastados para não colidir
+  const yr = Math.max(...traces.flatMap(t => t.y.filter(v => v != null))) - Math.min(...traces.flatMap(t => t.y.filter(v => v != null)));
+  let last = Infinity; const ann = ends.map(e => { let y = Math.min(e.v, last - yr * 0.07); last = y;
+    return { x: x[x.length - 1], y, xanchor: 'left', xshift: 6, showarrow: false, text: `<b>${label(e.c)}</b> R$ ${nf(e.v, 0)}`, font: { color: css('--ink'), size: 12 } }; });
+  Plotly.react('chPerf', traces, L({
+    hovermode: 'x unified', margin: { l: 64, r: innerWidth < 600 ? 96 : 150, t: 10, b: 36 }, annotations: innerWidth < 600 ? ann.map(a => Object.assign(a, { text: a.text.replace(/ R\$.*/, ''), font: { color: a.font.color, size: 10 } })) : ann,
+    yaxis: { tickprefix: 'R$ ', tickformat: ',.0f' },
+    xaxis: { showspikes: true, spikemode: 'across', spikethickness: 1, spikecolor: css('--axis'), spikedash: 'solid', hoverformat: '%d/%m/%Y' },
+    shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 1000, y1: 1000, line: { color: css('--axis'), width: 1, dash: 'dot' } }],
+  }), CFG);
+  document.getElementById('legPerf').innerHTML = lines.map(l => `<span><i class="${l.dash ? 'dash' : ''}" style="background:${l.color}"></i>${label(l.c)}${l.c === S.acao ? ' (destaque)' : ''}</span>`).join('');
+
+  // risco x retorno
+  const pts = ['IBOV', 'USD', ...D.acoes];
+  const col = c => c === S.acao ? css('--c-acao') : c === 'IBOV' ? css('--c-ibov') : c === 'USD' ? css('--c-usd') : css('--axis');
+  Plotly.react('chRisco', [{
+    type: 'scatter', mode: 'markers+text', x: pts.map(c => a[c].volatilidade), y: pts.map(c => a[c].retorno_anual),
+    text: pts.map(label), textposition: 'top center', textfont: { size: 11, color: css('--ink-2') },
+    marker: { size: pts.map(c => c === S.acao ? 16 : 11), color: pts.map(col), line: { color: css('--surface'), width: 2 } },
+    customdata: pts.map(c => [nome(c), a[c].sharpe, a[c].max_drawdown]),
+    hovertemplate: '<b>%{text}</b> · %{customdata[0]}<br>Retorno: %{y:.1f}% ao ano<br>Volatilidade: %{x:.1f}% ao ano<br>Sharpe: %{customdata[1]:.2f}<br>Queda máx.: %{customdata[2]:.1f}%<extra></extra>',
+  }], L({
+    margin: { l: 56, r: 16, t: 14, b: 48 },
+    xaxis: { title: { text: 'Volatilidade (% ao ano) →  mais risco', font: { size: 12 } }, ticksuffix: '%', showgrid: true },
+    yaxis: { title: { text: 'Retorno (% ao ano)', font: { size: 12 } }, ticksuffix: '%' },
+    shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: m.cdi_anual, y1: m.cdi_anual, line: { color: css('--c-cdi'), width: 1.5, dash: 'dash' } }],
+    annotations: [{ xref: 'paper', x: 1, y: m.cdi_anual, xanchor: 'right', yanchor: 'bottom', showarrow: false, text: `CDI ${pct(m.cdi_anual, 1, false)} a.a.`, font: { size: 11, color: css('--ink-2') } }],
+  }), CFG);
+  const el = document.getElementById('chRisco');
+  if (!el._bound) { el._bound = true; el.on('plotly_click', e => { const c = e.points[0].text; const k = c === 'Ibovespa' || c === 'Dólar' ? null : c; if (k && D.acoes.includes(k)) setAcao(k); }); }
+
+  // drawdown
+  const dd = c => { let pk = -Infinity; return D.precos[c].slice(i0).map(v => { if (v == null) return null; pk = Math.max(pk, v); return (v / pk - 1) * 100; }); };
+  Plotly.react('chDD', [
+    { type: 'scatter', mode: 'lines', x, y: dd('IBOV'), name: 'Ibovespa', line: { color: css('--c-ibov'), width: 1.5 }, hovertemplate: 'Ibovespa: %{y:.1f}%<extra></extra>' },
+    { type: 'scatter', mode: 'lines', x, y: dd(S.acao), name: S.acao, fill: 'tozeroy', fillcolor: hexA(css('--c-acao'), .16), line: { color: css('--c-acao'), width: 2 }, hovertemplate: S.acao + ': %{y:.1f}%<extra></extra>' },
+  ], L({ hovermode: 'x unified', showlegend: true, legend: { orientation: 'h', x: 0, y: 1.1, font: { color: css('--ink-2') } },
+    margin: { l: 48, r: 12, t: 26, b: 36 }, yaxis: { ticksuffix: '%', rangemode: 'tozero' }, xaxis: { hoverformat: '%d/%m/%Y' } }), CFG);
+
+  // tabela
+  renderTable();
+
+  // correlação (no período)
+  const ord = D.correlacao.ativos;
+  const ret = {}; ord.forEach(c => { const p = D.precos[c]; ret[c] = []; for (let i = i0 + 1; i < p.length; i++) ret[c].push(p[i] != null && p[i - 1] != null ? p[i] / p[i - 1] - 1 : null); });
+  const z = ord.map(r => ord.map(c => corr(ret[r], ret[c])));
+  Plotly.react('chCorr', [{
+    type: 'heatmap', z, x: ord.map(label), y: ord.map(label), zmin: -1, zmax: 1, xgap: 2, ygap: 2,
+    colorscale: [[0, css('--div-neg')], [0.5, css('--div-mid')], [1, css('--div-pos')]],
+    colorbar: { thickness: 8, outlinewidth: 0, tickfont: { color: css('--ink-2') }, len: 0.8 },
+    hovertemplate: '%{y} × %{x}: <b>%{z:.2f}</b><extra></extra>',
+  }], L({ margin: { l: 70, r: 8, t: 8, b: 70 }, yaxis: { autorange: 'reversed', tickfont: { size: 11 } }, xaxis: { tickangle: -45, tickfont: { size: 11 } } }), CFG);
+
+  // Ibov mensal
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const anos = D.ibov_mensal.anos.slice().reverse();
+  const zm = anos.map(y => MES.map((_, k) => D.ibov_mensal.valores[`${y}-${String(k + 1).padStart(2, '0')}`] ?? null));
+  const lim = Math.max(...zm.flat().filter(v => v != null).map(Math.abs));
+  Plotly.react('chMes', [{
+    type: 'heatmap', z: zm, x: MES, y: anos.map(String), zmin: -lim, zmax: lim, xgap: 2, ygap: 2,
+    colorscale: [[0, css('--div-neg')], [0.5, css('--div-mid')], [1, css('--div-pos')]], showscale: false,
+    text: zm.map(r => r.map(v => v == null ? '' : (v > 0 ? '+' : '') + nf(v, 1))), texttemplate: '%{text}', textfont: { size: 11, color: css('--ink') },
+    hovertemplate: '%{x}/%{y}: <b>%{z:.1f}%</b><extra></extra>',
+  }], L({ margin: { l: 44, r: 8, t: 30, b: 10 }, yaxis: { type: 'category' }, xaxis: { side: 'top', ticks: '' } }), CFG);
+}
+
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+function corr(x, y) {
+  let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+  for (let i = 0; i < x.length; i++) { const a = x[i], b = y[i]; if (a == null || b == null) continue; n++; sx += a; sy += b; sxx += a * a; syy += b * b; sxy += a * b; }
+  const c = sxy - sx * sy / n, vx = sxx - sx * sx / n, vy = syy - sy * sy / n; return c / Math.sqrt(vx * vy);
+}
+
+const COLS = [
+  { k: 'codigo', t: 'Ação' }, { k: 'retorno', t: 'Retorno no período' }, { k: 'retorno_anual', t: 'Ao ano' },
+  { k: 'volatilidade', t: 'Volatilidade' }, { k: 'sharpe', t: 'Sharpe' }, { k: 'max_drawdown', t: 'Queda máx.' }, { k: 'beta', t: 'Beta' }, { k: 'corr_dolar', t: 'Corr. dólar' },
+];
+function renderTable() {
+  const m = M(), a = m.ativos;
+  const rows = D.acoes.map(c => Object.assign({ codigo: c }, a[c]));
+  const { key, dir } = S.sort;
+  rows.sort((p, q) => key === 'codigo' ? dir * p.codigo.localeCompare(q.codigo) : dir * (p[key] - q[key]));
+  const maxAbs = Math.max(...rows.map(r => Math.abs(r.retorno)));
+  const head = '<thead><tr>' + COLS.map(c => `<th data-k="${c.k}" aria-sort="${c.k === key ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${c.t}</th>`).join('') + '</tr></thead>';
+  const body = '<tbody>' + rows.map(r => `<tr data-c="${r.codigo}" class="${r.codigo === S.acao ? 'sel' : ''}">
+    <td><b>${r.codigo}</b><span class="nm">${nome(r.codigo)}</span></td>
+    <td class="${cls(r.retorno)}">${pct(r.retorno)}<span class="bar" style="width:${Math.round(40 * Math.abs(r.retorno) / maxAbs)}px;background:${r.retorno >= 0 ? css('--c-ibov') : css('--div-neg')}"></span></td>
+    <td class="${cls(r.retorno_anual)}">${pct(r.retorno_anual)}</td>
+    <td>${pct(r.volatilidade, 1, false)}</td>
+    <td>${nf(r.sharpe, 2)}<span class="badge ${r.sharpe > 0 ? 'ok' : 'no'}">${r.sharpe > 0 ? 'bateu o CDI' : 'abaixo do CDI'}</span></td>
+    <td class="neg">${pct(r.max_drawdown)}</td>
+    <td>${nf(r.beta, 2)}</td>
+    <td>${nf(r.corr_dolar, 2)}</td></tr>`).join('') + '</tbody>';
+  const t = document.getElementById('tbl'); t.innerHTML = head + body;
+  t.querySelectorAll('th').forEach(th => th.addEventListener('click', () => { const k = th.dataset.k; S.sort = { key: k, dir: S.sort.key === k ? -S.sort.dir : (k === 'codigo' || k === 'volatilidade' ? 1 : -1) }; renderTable(); }));
+  t.querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => setAcao(tr.dataset.c)));
+}
+
+function setAcao(c) { S.acao = c; document.getElementById('acao').value = c; render(); }
+
+// ---------- inicialização ----------
+document.getElementById('periodo').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.periodo = b.dataset.p;
+  document.querySelectorAll('#periodo button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  render();
+});
+document.getElementById('acao').addEventListener('change', e => setAcao(e.target.value));
+document.getElementById('themeBtn').addEventListener('click', () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = cur === 'dark' ? 'light' : 'dark'; if (D) render();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => D && render());
+
+(async () => {
+  loadFX(); loadQuotes();
+  setInterval(loadFX, 60 * 1000);
+  setInterval(loadQuotes, 5 * 60 * 1000);
+  D = await (await fetch('data.json', { cache: 'no-cache' })).json();
+  document.getElementById('acao').innerHTML = D.acoes.map(c => `<option value="${c}">${c} · ${nome(c)}</option>`).join('');
+  document.getElementById('acao').value = S.acao;
+  render(); renderTape();
+})();
+</script>
+</body>
+</html>

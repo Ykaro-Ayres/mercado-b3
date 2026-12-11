@@ -1,0 +1,59 @@
+name: Atualizar dados e publicar
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # A cada 30 min durante o pregão (10h–18h de Brasília = 13h–21h UTC), dias úteis
+    - cron: "*/30 13-21 * * 1-5"
+    # Fechamento do dia: grava o histórico no repositório
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: atualizar
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Coletar dados de mercado
+        run: python src/coletar.py
+
+      - name: Calcular métricas
+        run: python src/analise.py
+
+      - name: Salvar dados no repositório (fechamento, push ou execução manual)
+        if: github.event_name != 'schedule' || github.event.schedule == '30 22 * * 1-5'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data docs/data.json docs/cotacoes.json
+          git diff --cached --quiet || git commit -m "Atualiza dados de mercado ($(date -u +%F))"
+          git push
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4
